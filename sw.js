@@ -1,5 +1,5 @@
 // Bump VERSION whenever any file changes so phones pick up the update.
-const VERSION = 'taps-v1';
+const VERSION = 'taps-v2';
 const FILES = [
   './',
   'index.html',

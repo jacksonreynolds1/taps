@@ -3,54 +3,164 @@
 
 const KEY = 'taps.v1';
 const DAY = 864e5;
-const MAX_ACTIVE = 3;
+const MAX_NEW = 3;   // plans still being learned at once
 const GOAL = 5;
 const ENOUGH = 3;
 
+/* ---------- starter ideas ---------- */
+
 const IDEAS = [
-  ["I hear myself say 'later'", 'name a specific time or trigger now'],
-  ["a task takes under 5 minutes and I'm not rushed", 'do it right away'],
-  ['I think of something I need to do', 'write it in my to-do app'],
-  ['I give a time estimate', 'check how long it took last time, or add 15 min'],
-  ["I set a goal I've already stalled on", 'turn it into a plan here'],
+  ['Morning', [
+    ['my alarm goes off', 'put both feet on the floor'],
+    ['my feet touch the floor', 'drink the glass of water by my bed'],
+    ['I finish brushing my teeth', 'splash my face with cold water'],
+    ['I switch the kettle on', "write today's one main task on a sticky note"],
+    ['I pour my coffee', 'open my calendar and read today'],
+    ['I pick up my keys', 'check my bag for the three things I need'],
+  ]],
+  ['Work and focus', [
+    ['I sit down at my desk', 'write the next action on paper before opening anything'],
+    ['I open my laptop', "close every tab left from yesterday"],
+    ['I open a new tab mid-task', 'say out loud what I was doing'],
+    ['a meeting ends', 'write down the one thing I owe someone'],
+    ['I finish a task', 'tick it off and read the next line of my list'],
+    ['I close my laptop for lunch', 'leave my phone on the desk'],
+    ['I hit send on an email', 'close the mail tab'],
+  ]],
+  ['Study', [
+    ['I sit down in the library', 'zip my phone into my bag'],
+    ['I open a textbook', 'write one question I want answered'],
+    ['I finish a page of notes', 'close the book and say the main point aloud'],
+    ['a lecture ends', 'write three lines from memory'],
+    ['I see a term I don’t know', 'add it to my list'],
+    ['I get marked work back', 'read the comments before the grade'],
+  ]],
+  ['Health', [
+    ['I walk into the kitchen', 'fill my water bottle'],
+    ['I put my plate in the sink', 'take my vitamins'],
+    ['I sit down to eat', 'put my phone face down across the room'],
+    ['I pick up my toothbrush at night', 'floss one tooth'],
+    ['my lunch alarm rings', 'stand up and step outside'],
+    ['I open the fridge', 'take the fruit out first'],
+  ]],
+  ['Fitness', [
+    ['I take my shoes off at home', 'change into my gym kit'],
+    ['I tie my trainers', 'walk out the front door'],
+    ['the kettle starts boiling', 'do five squats'],
+    ['I walk past the pull-up bar', 'do one pull-up'],
+    ['I finish my last set', 'write the weights in my log'],
+    ['I zip up my bag at night', 'put my gym kit by the door'],
+  ]],
+  ['Evening and sleep', [
+    ['I put my fork down after dinner', "set out tomorrow's clothes"],
+    ['my wind-down alarm rings', 'plug my phone in outside the bedroom'],
+    ['I plug my phone in', 'pick up my book'],
+    ['I get into bed', 'read one page'],
+    ['I turn off my desk lamp', "write tomorrow's first task on a sticky note"],
+  ]],
+  ['Phone and distraction', [
+    ['I unlock my phone', 'say what I picked it up for'],
+    ['I see a feed load', 'close the app and open my to-do list'],
+    ['I sit down on the sofa', 'put my phone on the shelf'],
+    ['a notification lights up while I work', 'turn the phone face down'],
+    ['I catch my thumb scrolling', 'lock the phone and stand up'],
+  ]],
+  ['Thinking clearly', [
+    ["I hear myself say 'later'", 'name a specific time or trigger now'],
+    ["a task takes under 5 minutes and I'm not rushed", 'do it right away'],
+    ['I think of something I need to do', 'write it in my to-do app'],
+    ['I give a time estimate', 'check how long it took last time, or add 15 min'],
+    ["I set a goal I've already stalled on", 'turn it into a plan here'],
+    ["I hear myself say 'obviously'", 'ask what would change my mind'],
+    ["I say 'I bet'", 'put a number on it'],
+    ["I say 'that's weird'", 'write down what I expected instead'],
+    ['someone disagrees with me', 'repeat their point back before answering'],
+  ]],
+  ['People', [
+    ['someone tells me their name', 'say it back to them'],
+    ['I hang up a call', 'write down anything I promised'],
+    ['I walk in the front door', 'say hello before touching my phone'],
+    ["a friend's name comes up", 'send them one line'],
+    ['I read a message I can’t answer yet', 'set a reminder before closing it'],
+  ]],
+  ['Money and admin', [
+    ['a letter lands on the mat', 'open it before I put it down'],
+    ['I reach a checkout page', 'add it to my 48-hour list and close the tab'],
+    ['my pay notification arrives', 'open my banking app and check the balance'],
+    ['a form or bill arrives by email', 'flag it and put ten minutes in my calendar'],
+  ]],
+  ['Fallbacks', [
+    ["I've slept through my alarm", 'do only the first step of my morning'],
+    ['I see rain when I’m due to run', 'put my jacket on and do ten minutes'],
+    ["I see yesterday's box unticked", 'do the two-minute version today'],
+    ['I unpack in a new place', "set out tomorrow's kit"],
+    ['I get interrupted mid-task', 'write one line on where I was'],
+  ]],
+];
+
+const STARTER_ROUTINES = [
+  ['Wake-up', [
+    ['my alarm goes off', 'put both feet on the floor'],
+    ['', 'drink the glass of water by my bed'],
+    ['', 'splash my face with cold water'],
+    ['', 'open the curtains'],
+  ]],
+  ['Start of work', [
+    ['I sit down at my desk', 'put my phone in the drawer'],
+    ['', "write today's main task on paper"],
+    ['', 'open only what that task needs'],
+  ]],
+  ['Wind-down', [
+    ['my wind-down alarm rings', 'plug my phone in outside the bedroom'],
+    ['', "set out tomorrow's clothes"],
+    ['', 'get into bed and read one page'],
+  ]],
 ];
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /* ---------- storage ---------- */
 
-function blank() { return { v: 1, taps: [], lastReview: null }; }
+function blank() { return { v: 2, taps: [], routines: [], lastReview: null }; }
 
 function cleanTap(t) {
-  if (!t || typeof t.when !== 'string' || typeof t.will !== 'string') return null;
+  if (!t || typeof t.will !== 'string') return null;
   return {
     id: typeof t.id === 'string' ? t.id : uid(),
-    when: t.when.slice(0, 300),
+    when: typeof t.when === 'string' ? t.when.slice(0, 300) : '',
     will: t.will.slice(0, 300),
     why: typeof t.why === 'string' ? t.why.slice(0, 1000) : '',
     status: ['active', 'paused', 'archived'].includes(t.status) ? t.status : 'paused',
     created: Number(t.created) || Date.now(),
+    routine: typeof t.routine === 'string' ? t.routine : null,
+    after: typeof t.after === 'string' ? t.after : null,
     reps: Array.isArray(t.reps) ? t.reps.filter(r => r && r.at).map(r => ({ at: Number(r.at), kind: r.kind === 'imagined' ? 'imagined' : 'real' })) : [],
     reviews: Array.isArray(t.reviews) ? t.reviews.filter(r => r && r.at).map(r => ({ at: Number(r.at), result: String(r.result) })) : [],
   };
+}
+
+function cleanRoutine(r) {
+  if (!r || typeof r.id !== 'string') return null;
+  return { id: r.id, name: String(r.name || 'Routine').slice(0, 60), created: Number(r.created) || Date.now() };
 }
 
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
     if (raw && Array.isArray(raw.taps)) {
-      return { v: 1, taps: raw.taps.map(cleanTap).filter(Boolean), lastReview: Number(raw.lastReview) || null };
+      return {
+        v: 2,
+        taps: raw.taps.map(cleanTap).filter(Boolean),
+        routines: (Array.isArray(raw.routines) ? raw.routines : []).map(cleanRoutine).filter(Boolean),
+        lastReview: Number(raw.lastReview) || null,
+      };
     }
   } catch (e) { /* fall through to a fresh state */ }
   return blank();
-}
-
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); }
-  catch (e) { toast("Couldn't save on this device. Export a backup from More."); }
 }
 
 let state = load();
@@ -59,7 +169,50 @@ let session = null;      // weekly review in progress
 let sheetClosed = null;  // callback after the sheet closes
 
 const byId = id => state.taps.find(t => t.id === id);
+const routineById = id => state.routines.find(r => r.id === id);
+const parentOf = t => (t.after ? byId(t.after) : undefined);
+const kidsOf = t => state.taps.filter(k => k.after === t.id);
 const active = () => state.taps.filter(t => t.status === 'active');
+const lastResult = t => (t.reviews.length ? t.reviews[t.reviews.length - 1].result : null);
+// Plans that haven't yet been confirmed as working at a weekly review.
+const learning = () => active().filter(t => lastResult(t) !== 'worked');
+
+// A linked step has no trigger of its own: the step before it is the trigger.
+function whenOf(t) {
+  if (t.when) return t.when;
+  const p = parentOf(t);
+  return p ? 'I ' + p.will : 'the step before is done';
+}
+
+function descendants(t, seen = new Set()) {
+  kidsOf(t).forEach(k => { if (!seen.has(k.id)) { seen.add(k.id); descendants(k, seen); } });
+  return seen;
+}
+
+// Keep links valid: a step can only follow a plan that exists and sits in the same routine.
+function normalize() {
+  state.taps.forEach(t => {
+    if (t.routine && !routineById(t.routine)) t.routine = null;
+  });
+  state.taps.forEach(t => {
+    if (!t.after) return;
+    const p = byId(t.after);
+    let loop = false;
+    for (let x = p, i = 0; x && i < 200; x = parentOf(x), i++) if (x === t) { loop = true; break; }
+    if (!p || loop || p.routine !== t.routine) {
+      if (!t.when) t.when = p && !loop ? 'I ' + p.will : 'the step before is done';
+      t.after = null;
+    }
+  });
+}
+
+function save() {
+  normalize();
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { toast("Couldn't save on this device. Export a backup from More."); }
+}
+
+normalize();
 
 function reviewAnchor() {
   if (state.lastReview) return state.lastReview;
@@ -81,6 +234,7 @@ function triggerHint(raw) {
   if (s.trim().length < 3) return '';
   if (/\b(i feel|i'm feeling|feeling|feel like|tired|sleepy|bored|stressed|anxious|sad|angry|upset|nervous|lazy|overwhelmed|motivated|unmotivated|in the mood|energy|energetic|distracted|procrastinat\w*|tempted|i want to|i remember|i have time|i get a chance|free time)\b/.test(s))
     return "That's a feeling or a state of mind, and those are easy to miss in the moment. What would you see, hear or touch right then? A door closing, an alarm, sitting down at your desk.";
+  if (/\b(alarm|timer|reminder|bell|notification)\b/.test(s)) return '';
   if (/\b(later|soon|sometime|some point|eventually|whenever|tomorrow|tonight|this week|next week|every day|each day|daily|(before|after|by|around|about) \d{1,2}\b(?!\s*min))/.test(s))
     return "That's a stretch of time, not a moment, so nothing sets it off. What happens right at that point? For example: when I close my laptop for lunch.";
   if (/\b(at )?\d{1,2}([:.]\d\d)?\s?(am|pm|o'clock)\b|\b\d{1,2}:\d\d\b|\b(in the|every) (morning|afternoon|evening)\b|\bat night\b/.test(s))
@@ -95,14 +249,14 @@ function actionHint(raw) {
     return "That's something to avoid. A plan needs something to do. What will you do instead at that moment?";
   if (/\b(work on|finish|complete|study|revise|exercise|work out|workout|clean|tidy|organi[sz]e|practi[sc]e|meditate|go to the gym|go for a run|learn|be more|try to|get better|focus|for (an?|one|two|\d+) (hours?|minutes|mins?)\b|\d+ (pages|chapters|reps|km|miles))\b/.test(s)
       || s.trim().split(/\s+/).length > 14 || /\b(and then|, then)\b/.test(s))
-    return "That looks like the whole job. What's the first physical movement, something under a minute? For example: open the doc and type one line.";
+    return "That looks like the whole job. What's the first physical movement, something under a minute? If there's more to do, make it the next step.";
   return '';
 }
 
 /* ---------- pieces ---------- */
 
 const sentence = t =>
-  `<p class="tap-when"><span class="kw">When</span> ${esc(t.when)},</p>` +
+  `<p class="tap-when"><span class="kw">When</span> ${esc(t.when || whenOf(t))},</p>` +
   `<p class="tap-will"><span class="kw">I will</span> ${esc(t.will)}.</p>`;
 
 const pips = n => `<span class="pips" aria-hidden="true">${Array.from({ length: GOAL }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
@@ -114,10 +268,58 @@ function repMeta(t) {
   return `<div class="meta">${pips(n)} ${n} of ${GOAL} reps</div>`;
 }
 
-const tapRow = t => `<button class="row" data-a="open" data-id="${t.id}">${sentence(t)}${t.status === 'active' ? repMeta(t) : ''}</button>`;
+// In a chain, a linked step reads "Then I will ..." because the line above is its trigger.
+function tapRow(t, chained, inTree) {
+  const body = chained
+    ? `<p class="tap-will"><span class="kw">Then I will</span> ${esc(t.will)}.</p>`
+    : sentence(t);
+  const off = t.status === 'paused' && inTree;
+  return `<button class="row${chained ? ' then' : ''}${off ? ' off' : ''}" data-a="open" data-id="${t.id}">${body}${t.status === 'active' ? repMeta(t) : off ? '<div class="meta">Paused</div>' : ''}</button>`;
+}
 
-const ideaRows = () => IDEAS.map((d, i) =>
-  `<button class="row" data-a="idea" data-i="${i}">${sentence({ when: d[0], will: d[1] })}</button>`).join('');
+// Draw a group of plans as a tree. One linked follower continues the line; anything else branches.
+function tree(pool) {
+  const inPool = t => t && pool.includes(t);
+  const node = (t, chained) => {
+    let h = tapRow(t, chained, true);
+    const kids = pool.filter(k => k.after === t.id).sort((a, b) => a.created - b.created);
+    const own = kids.filter(k => k.when), linked = kids.filter(k => !k.when);
+    own.forEach(k => { h += `<div class="branch">${node(k, false)}</div>`; });
+    if (linked.length === 1) h += node(linked[0], true);
+    else linked.forEach(k => { h += `<div class="branch">${node(k, true)}</div>`; });
+    return h;
+  };
+  return pool.filter(t => !inPool(parentOf(t))).map(t => node(t, false)).join('');
+}
+
+function flat(pool) {
+  const out = [];
+  const walk = t => { out.push(t); pool.filter(k => k.after === t.id).sort((a, b) => a.created - b.created).forEach(walk); };
+  pool.filter(t => !pool.includes(parentOf(t))).forEach(walk);
+  return out;
+}
+
+const routineSteps = id => active().filter(t => t.routine === id).sort((a, b) => a.created - b.created);
+// What a routine shows: paused steps stay in place, dimmed, so the shape of the routine is always visible.
+const routineShown = id => state.taps.filter(t => t.routine === id && t.status !== 'archived').sort((a, b) => a.created - b.created);
+
+function reviewOrder() {
+  const out = [];
+  state.routines.forEach(r => out.push(...flat(routineSteps(r.id))));
+  out.push(...flat(active().filter(t => !t.routine)));
+  return out;
+}
+
+const ideaRow = (d, c, i) => `<button class="row" data-a="idea" data-c="${c}" data-i="${i}">${sentence({ when: d[0], will: d[1] })}</button>`;
+
+function ideaIndex() {
+  const chev = `<span class="chev">›</span>`;
+  return `<h2>Ideas by area</h2><div class="list">` +
+    IDEAS.map((c, i) => `<button class="row line cat" data-a="cat" data-c="${i}">${esc(c[0])}<small>${c[1].length} ${chev}</small></button>`).join('') +
+    `</div><h2>Ready-made routines</h2><div class="list">` +
+    STARTER_ROUTINES.map((r, i) => `<button class="row line cat" data-a="sroutine" data-i="${i}">${esc(r[0])}<small>${plural(r[1].length, 'step')} ${chev}</small></button>`).join('') +
+    `</div>`;
+}
 
 const RESULTS = {
   worked: 'It worked',
@@ -144,21 +346,36 @@ function plansView() {
   const archived = state.taps.filter(t => t.status === 'archived');
   let h = `<h1>Plans</h1>`;
 
-  if (!state.taps.length) {
+  if (!state.taps.length && !state.routines.length) {
     return h + `<p class="sub">When this happens, I will do that.</p>
-      <p class="body" style="margin-top:26px">A plan ties one clear moment to one small action. Start with a thing you keep meaning to do and keep not doing.</p>
-      <h2>Ideas to start from</h2><div class="list">${ideaRows()}</div>`;
+      <p class="body" style="margin-top:26px">A plan ties one clear moment to one small action. Chain a few together and you have a routine. Start with one thing you keep meaning to do.</p>` + ideaIndex();
   }
 
-  h += `<p class="sub">${a.length ? `${a.length} active` : 'None active'}${paused.length ? ` · ${paused.length} paused` : ''}</p>`;
+  const bits = [];
+  if (state.routines.length) bits.push(plural(state.routines.length, 'routine'));
+  bits.push(a.length ? `${a.length} active` : 'none active');
+  if (paused.length) bits.push(`${paused.length} paused`);
+  h += `<p class="sub">${bits.join(' · ').replace(/^n/, 'N')}</p>`;
+
   if (reviewDue()) h += `<p class="note go">Weekly review is due. <button data-a="tab" data-tab="review">Do it now</button></p>`;
-  if (a.length > MAX_ACTIVE) h += `<p class="note">${a.length} active is a lot to hold at once. About three is what tends to stick. Pause one and bring it back later.</p>`;
+  const l = learning().length;
+  if (l > MAX_NEW) h += `<p class="note">${l} plans are still bedding in. About three new ones at a time is what sticks. Let these run to the next review before adding more, or pause a few.</p>`;
 
-  if (a.length) h += `<h2>Active</h2><div class="list">${a.map(tapRow).join('')}</div>`;
-  else h += `<p class="body" style="margin-top:26px">Nothing active. Make a paused plan active, or add a new one.</p>`;
+  state.routines.forEach(r => {
+    const steps = routineShown(r.id);
+    h += `<div class="rhead"><button class="rname" data-a="routine" data-id="${r.id}"><span>${esc(r.name)}</span></button>
+        <button class="link" data-a="step" data-id="${r.id}">Add step</button></div>
+      <div class="list">${steps.length ? tree(steps) : `<p class="empty">No steps yet.</p>`}</div>`;
+  });
 
-  if (paused.length) h += `<details${a.length ? '' : ' open'}><summary>Paused · ${paused.length}</summary><div class="list">${paused.map(tapRow).join('')}</div></details>`;
-  if (archived.length) h += `<details><summary>Archive · ${archived.length}</summary><div class="list">${archived.map(tapRow).join('')}</div></details>`;
+  const loose = a.filter(t => !t.routine);
+  if (loose.length) h += `<h2 class="loose">${state.routines.length ? 'On their own' : 'Active'}</h2><div class="list">${tree(loose)}</div>`;
+  else if (!state.routines.length) h += `<p class="body" style="margin-top:26px">Nothing active. Make a paused plan active, or add a new one.</p>`;
+
+  const flatRow = t => tapRow(t, false);
+  const loosePaused = paused.filter(t => !t.routine);
+  if (loosePaused.length) h += `<details${a.length ? '' : ' open'}><summary>Paused · ${loosePaused.length}</summary><div class="list">${loosePaused.map(flatRow).join('')}</div></details>`;
+  if (archived.length) h += `<details><summary>Archive · ${archived.length}</summary><div class="list">${archived.map(flatRow).join('')}</div></details>`;
   return h;
 }
 
@@ -183,15 +400,16 @@ function reviewView() {
   const due = reviewDue();
   const next = reviewAnchor() + 7 * DAY;
   h += `<p class="sub">${due ? 'Due now' : `Next due ${fmtDate(next)}`}${state.lastReview ? ` · last done ${fmtDate(state.lastReview)}` : ''}</p>
-    <p class="body" style="margin-top:26px">Once a week, go through each active plan and say what happened. A plan that fails is telling you which half to fix: the trigger or the action.</p>
+    <p class="body" style="margin-top:26px">Once a week, go through each active plan and say what happened. A plan that fails is telling you which half to fix: the trigger or the action. In a routine, the first step that fails is the one to fix.</p>
     <div style="margin-top:26px"><button class="btn${due ? ' primary' : ''}" data-a="rv-start">${due ? 'Start review' : 'Review early'}</button></div>
-    <p class="body" style="margin-top:14px;font-size:14px">${a.length} plan${a.length > 1 ? 's' : ''}, about ${a.length > 1 ? 'a minute each' : 'a minute'}.</p>`;
+    <p class="body" style="margin-top:14px;font-size:14px">${plural(a.length, 'plan')}, a few seconds each.</p>`;
   return h;
 }
 
 function reviewStep() {
   const t = byId(session.queue[session.i]);
-  const head = `<p class="step">${session.i + 1} of ${session.queue.length}</p><div class="big">${sentence(t)}</div>`;
+  const r = t.routine && routineById(t.routine);
+  const head = `<p class="step">${session.i + 1} of ${session.queue.length}${r ? ` · ${esc(r.name)}` : ''}</p><div class="big">${sentence(t)}</div>`;
   const last = session.i === session.queue.length - 1;
   const nextBtn = (label, cls = '') => `<button class="btn ${cls}" data-a="rv-next">${label || (last ? 'Finish' : 'Next')}</button>`;
 
@@ -206,18 +424,21 @@ function reviewStep() {
   }
 
   const k = session.picked;
+  const linked = !t.when && parentOf(t);
   let fix, acts;
   if (k === 'worked') {
-    fix = "Keep it running. If it happens without thinking now, archive it and free the slot for another.";
-    acts = nextBtn(last ? 'Keep it and finish' : 'Keep it', 'primary') + `<button class="btn" data-a="rv-archive">It's a habit now. Archive it.</button>`;
+    fix = r ? "Keep it running. This link holds, so the routine can take one more step after it."
+            : "Keep it running. If it happens without thinking now, archive it and free the slot for another.";
+    acts = nextBtn(last ? 'Keep it and finish' : 'Keep it', 'primary') + (r ? '' : `<button class="btn" data-a="rv-archive">It's a habit now. Archive it.</button>`);
   } else if (k === 'nofire') {
-    fix = "The cue isn't catching. Make it something you physically see, hear or touch, then rehearse it again from zero.";
+    fix = linked ? "This step hangs off the one before it. If that one didn't happen, fix that one. If it did, the hand-off isn't catching: rehearse the two together from zero."
+                 : "The cue isn't catching. Make it something you physically see, hear or touch, then rehearse it again from zero.";
     acts = `<button class="btn primary" data-a="rv-edit" data-f="when">Change the trigger</button><button class="btn" data-a="rv-reset">Same trigger, rehearse again</button>` + `<button class="link center" data-a="rv-next">Leave it as is</button>`;
   } else if (k === 'noact') {
-    fix = "The action is too big for that moment. Shrink it to the first physical movement, something that takes under a minute.";
+    fix = "The action is too big for that moment. Shrink it to the first physical movement, something that takes under a minute. If one thing keeps getting in the way, give it a fallback.";
     acts = `<button class="btn primary" data-a="rv-edit" data-f="will">Shrink the action</button>` + `<button class="link center" data-a="rv-next">Leave it as is</button>`;
   } else {
-    fix = "Nothing to fix. If it keeps not coming up, the trigger is too rare to practise. Pick a moment that happens most days.";
+    fix = "Nothing to fix. If it keeps not coming up, the trigger is too rare to practise. A daily action needs a trigger that happens daily.";
     acts = nextBtn('', 'primary') + `<button class="btn" data-a="rv-edit" data-f="when">Change the trigger</button>`;
   }
   return head + `<p class="verdict">${esc(RESULTS[k])}</p><p class="fix">${fix}</p><div class="stack">${acts}</div>`;
@@ -233,7 +454,7 @@ function moreView() {
       <button class="row line" data-a="ideas">Starter ideas ${chev}</button>
     </div>
     <h2>Backup</h2><div class="list">
-      <button class="row line" data-a="export">Export backup <small>${state.taps.length} plan${state.taps.length === 1 ? '' : 's'}</small></button>
+      <button class="row line" data-a="export">Export backup <small>${plural(state.taps.length, 'plan')}</small></button>
       <button class="row line" data-a="import">Import backup ${chev}</button>
     </div>
     <p class="body" style="margin-top:16px;font-size:14px">Your plans live on this phone only. No account, nothing uploaded. Export now and then so a lost phone doesn't lose them.</p>
@@ -245,7 +466,7 @@ function moreView() {
 function openSheet(html, tall) {
   const s = $('#sheet'), sc = $('#scrim');
   s.innerHTML = html;
-  s.className = tall ? 'tall' : '';
+  s.className = (tall ? 'tall' : '') + (s.classList.contains('on') ? ' on' : '');
   s.hidden = sc.hidden = false;
   s.scrollTop = 0;
   void s.offsetHeight;
@@ -257,6 +478,7 @@ function closeSheet() {
   if (s.hidden) return;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   s.classList.remove('on'); sc.classList.remove('on');
+  form = null;
   const cb = sheetClosed; sheetClosed = null;
   setTimeout(() => { if (!s.classList.contains('on')) { s.hidden = sc.hidden = true; s.innerHTML = ''; } }, 270);
   if (cb) cb();
@@ -267,65 +489,139 @@ const bar = (title, left = '', right = `<button class="link" data-a="close">Done
 
 /* ---------- add / edit ---------- */
 
-let form = null; // { id, focus }
+let form = null; // { id, routine, after, linked, whenText, fallback }
 
 function formSheet(opts = {}) {
   const t = opts.id ? byId(opts.id) : null;
-  form = { id: t ? t.id : null };
-  const when = t ? t.when : opts.when || '';
+  form = {
+    id: t ? t.id : null,
+    routine: t ? t.routine || '' : opts.routine || '',
+    after: t ? t.after || '' : opts.after || '',
+    whenText: t ? t.when : opts.when || '',
+    fallback: !!opts.fallback,
+  };
+  form.linked = t ? !!(t.after && !t.when) : !!(form.after && !opts.fallback && !opts.when);
   const will = t ? t.will : opts.will || '';
   const why = t ? t.why : '';
-  const crowded = !t && active().length >= MAX_ACTIVE;
+  const crowded = !t && learning().length >= MAX_NEW;
+  const title = t ? 'Edit plan' : form.fallback ? 'New fallback' : form.after ? 'Next step' : 'New plan';
+
   openSheet(
-    bar(t ? 'Edit plan' : 'New plan', `<button class="link" data-a="close">Cancel</button>`, '') +
-    `<div class="field"><label for="f-when">When</label>
-       <textarea id="f-when" rows="1" maxlength="300" enterkeyhint="next" autocapitalize="none" placeholder="I close my laptop for lunch">${esc(when)}</textarea>
-       <p class="hint" id="h-when" hidden></p></div>
+    bar(title, `<button class="link" data-a="close">Cancel</button>`, '') +
+    `<label class="pick"><span>Routine</span><select id="f-routine"></select></label>
+     <input class="textin" id="f-rname" maxlength="60" placeholder="Routine name, e.g. Wake-up" hidden>
+     <label class="pick" id="f-after-wrap"><span>Follows</span><select id="f-after"></select></label>
+     <div class="field" id="f-when-wrap"></div>
      <div class="field"><label for="f-will">I will</label>
-       <textarea id="f-will" rows="1" maxlength="300" enterkeyhint="done" autocapitalize="none" placeholder="fill my water bottle">${esc(will)}</textarea>
+       <textarea id="f-will" rows="1" maxlength="300" enterkeyhint="done" autocapitalize="none" placeholder="${form.fallback ? 'do only the first step' : 'fill my water bottle'}">${esc(will)}</textarea>
        <p class="hint" id="h-will" hidden></p></div>
-     ${crowded ? `<label class="check"><input type="checkbox" id="f-paused" checked> Start paused. You already have ${active().length} active.</label>` : ''}
+     ${crowded ? `<label class="check"><input type="checkbox" id="f-paused"${form.routine || form.after ? '' : ' checked'}> Start paused. ${learning().length} plans are still bedding in.</label>` : ''}
      <div style="margin-top:18px"><button class="btn primary" data-a="save" id="f-save">${t ? 'Save' : 'Save plan'}</button></div>
      <details class="why"${why ? ' open' : ''}><summary>Why it matters (optional)</summary>
        <textarea id="f-why" rows="2" maxlength="1000" placeholder="For you to look back on. Kept out of the plan itself.">${esc(why)}</textarea></details>
-     ${!t && !when ? `<div id="f-ideas"><h2>Or start from an idea</h2><div class="list">${ideaRows()}</div></div>` : ''}`,
+     ${!t && !will ? `<div id="f-ideas"><button class="link" data-a="ideas">Browse starter ideas</button></div>` : ''}`,
     true);
-  ['when', 'will'].forEach(k => grow($('#f-' + k)));
+  drawPickers(); drawWhen();
+  grow($('#f-will'));
   updateForm();
-  const f = $('#f-' + (opts.focus || 'when'));
+  const f = $('#f-' + (opts.focus || 'when')) || $('#f-will');
   f.focus({ preventScroll: true });
   f.setSelectionRange(f.value.length, f.value.length);
 }
 
-function grow(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+function drawPickers() {
+  const rs = $('#f-routine');
+  rs.innerHTML = `<option value="">None</option>` +
+    state.routines.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('') +
+    `<option value="__new">New routine…</option>`;
+  rs.value = form.routine;
+  $('#f-rname').hidden = form.routine !== '__new';
+
+  const self = form.id ? byId(form.id) : null;
+  const banned = self ? descendants(self) : new Set();
+  const rid = form.routine || null;
+  const picked = form.after ? byId(form.after) : null;
+  let cands = rid && rid !== '__new'
+    ? state.taps.filter(t => t.routine === rid && t.status !== 'archived').sort((a, b) => a.created - b.created)
+    : [];
+  if (picked && !cands.includes(picked)) cands.unshift(picked);
+  cands = cands.filter(t => t !== self && !banned.has(t.id));
+  const as = $('#f-after');
+  const cut = s => (s.length > 34 ? s.slice(0, 33) + '…' : s);
+  as.innerHTML = `<option value="">Nothing (own trigger)</option>` + cands.map(t => `<option value="${t.id}">${esc(cut(t.will))}</option>`).join('');
+  if (!cands.some(t => t.id === form.after)) { form.after = ''; form.linked = false; }
+  as.value = form.after;
+  $('#f-after-wrap').hidden = !cands.length;
+}
+
+function drawWhen() {
+  const p = form.after ? byId(form.after) : null;
+  const wrap = $('#f-when-wrap');
+  if (p && form.linked) {
+    wrap.innerHTML = `<label>When</label><p class="linked">I ${esc(p.will)}</p>
+      <button class="link" data-a="unlink">Use a different trigger</button>`;
+    return;
+  }
+  wrap.innerHTML = `<label for="f-when">When</label>
+    <textarea id="f-when" rows="1" maxlength="300" enterkeyhint="next" autocapitalize="none" placeholder="${form.fallback ? "I've slept through my alarm" : 'I close my laptop for lunch'}">${esc(form.whenText)}</textarea>
+    <p class="hint" id="h-when" hidden></p>
+    ${p ? `<button class="link" data-a="relink">Use the step before as the trigger</button>` : ''}`;
+  grow($('#f-when'));
+}
+
+function grow(el) { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }
 
 function updateForm() {
+  if (!form) return;
   const w = $('#f-when'), a = $('#f-will');
-  if (!w) return;
-  const hw = triggerHint(w.value), ha = actionHint(a.value);
-  $('#h-when').textContent = hw; $('#h-when').hidden = !hw;
+  if (w) {
+    const hw = form.fallback ? '' : triggerHint(w.value);
+    $('#h-when').textContent = hw; $('#h-when').hidden = !hw;
+  }
+  const ha = actionHint(a.value);
   $('#h-will').textContent = ha; $('#h-will').hidden = !ha;
-  $('#f-save').disabled = !(w.value.trim() && a.value.trim());
+  $('#f-save').disabled = !(a.value.trim() && (form.linked || (w && w.value.trim())));
   const ideas = $('#f-ideas');
-  if (ideas) ideas.hidden = !!(w.value.trim() || a.value.trim());
+  if (ideas) ideas.hidden = !!a.value.trim();
 }
 
 const tidy = (s, lead) => s.replace(/\s+/g, ' ').trim().replace(lead, '').replace(/[.,;:]+$/, '').trim();
 
+// Move a plan, and everything chained to it, into a routine.
+function moveTree(t, rid) {
+  let root = t;
+  for (let p = parentOf(root), i = 0; p && i < 200; p = parentOf(root), i++) root = p;
+  root.routine = rid;
+  descendants(root).forEach(id => { byId(id).routine = rid; });
+}
+
 function saveForm() {
-  const when = tidy($('#f-when').value, /^when\s+/i);
+  const linked = form.linked && !!form.after;
+  const when = linked ? '' : tidy(form.whenText, /^when\s+/i);
   const will = tidy($('#f-will').value, /^(then\s+)?(i\s+will|i'll|i’ll)\s+/i);
   const why = $('#f-why').value.trim();
-  if (!when || !will) return;
+  if (!will || (!linked && !when)) return;
+
+  let rid = form.routine || null;
+  if (rid === '__new') {
+    const r = { id: uid(), name: $('#f-rname').value.trim() || 'Routine', created: Date.now() };
+    state.routines.push(r); rid = r.id;
+  }
+  const after = form.after || null;
+  const parent = after ? byId(after) : null;
+  if (parent && parent.routine !== rid) moveTree(parent, rid);
+
   let t = form.id ? byId(form.id) : null;
   const isNew = !t;
   if (t) {
-    if (t.when !== when) t.reps = [];   // a new trigger has to be practised again
-    Object.assign(t, { when, will, why });
+    const before = whenOf(t);
+    Object.assign(t, { when, will, why, after });
+    if (t.routine !== rid) { t.routine = rid; descendants(t).forEach(id => { byId(id).routine = rid; }); }
+    if (whenOf(t) !== before) t.reps = [];   // a new trigger has to be practised again
   } else {
     const paused = $('#f-paused') && $('#f-paused').checked;
-    t = { id: uid(), when, will, why, status: paused ? 'paused' : 'active', created: Date.now(), reps: [], reviews: [] };
-    state.taps.unshift(t);
+    t = { id: uid(), when, will, why, status: paused ? 'paused' : 'active', created: Date.now(), routine: rid, after, reps: [], reviews: [] };
+    if (rid || after) state.taps.push(t); else state.taps.unshift(t);
   }
   save(); render();
   if (sheetClosed) { closeSheet(); return; }   // inside a review: carry on with the review
@@ -338,20 +634,27 @@ function saveForm() {
 function tapSheet(id, fresh) {
   const t = byId(id);
   if (!t) return closeSheet();
+  form = null;
   const n = t.reps.length;
   const real = t.reps.filter(r => r.kind === 'real').length;
-  let h = bar(fresh ? 'Saved. Now rehearse it.' : 'Plan') + `<div class="big" style="margin-top:6px">${sentence(t)}</div>`;
+  const r = t.routine && routineById(t.routine);
+  const p = parentOf(t);
+  let h = bar(fresh ? 'Saved. Now rehearse it.' : r ? esc(r.name) : 'Plan') + `<div class="big" style="margin-top:6px">${sentence(t)}</div>`;
 
   if (t.status === 'active') {
     let coach;
-    if (n === 0) coach = `Do it for real, right now if you can: set off the trigger, then do the action straight away. Three to five times and it starts to run on its own.`;
+    if (n === 0) coach = p && !t.when
+      ? `Do the step before, then go straight into this one, for real if you can. Three to five times and the hand-off starts to run on its own.`
+      : `Do it for real, right now if you can: set off the trigger, then do the action straight away. Three to five times and it starts to run on its own.`;
     else if (n < ENOUGH) coach = `Again. Reset, set off the trigger, do the action.`;
     else if (n < GOAL) coach = `Three is enough to start. Five makes it stick.`;
     else coach = `Rehearsed. Let it run and see what happens at the weekly review.`;
     h += `<div class="count"><strong>${n}</strong><span>of ${GOAL} reps${n && real < n ? ` · ${n - real} imagined` : ''}</span>${pips(n)}</div>
       <p class="body">${coach}</p>
       <div style="margin-top:18px"><button class="btn primary huge" data-a="rep" data-id="${t.id}" data-kind="real">I did a rep</button></div>
-      <button class="link center" data-a="rep" data-id="${t.id}" data-kind="imagined">Can't do it here. I pictured it instead.</button>`;
+      <button class="link center" data-a="rep" data-id="${t.id}" data-kind="imagined">Can't do it here. I pictured it instead.</button>
+      <p class="body" style="font-size:14px">End each rep with a small win: a quiet "yes", a grin. Feeling good straight after is what makes it stick.</p>
+      <div class="two"><button class="btn" data-a="next" data-id="${t.id}">Add next step</button><button class="btn" data-a="fallback" data-id="${t.id}">Add a fallback</button></div>`;
   } else {
     h += `<p class="body" style="margin-top:18px">${t.status === 'paused' ? 'Paused. It keeps its place until you have room for it.' : 'Archived.'}</p>`;
   }
@@ -370,6 +673,39 @@ function tapSheet(id, fresh) {
   openSheet(h);
 }
 
+/* ---------- routine sheet ---------- */
+
+function routineSheet(id) {
+  const r = routineById(id);
+  if (!r) return closeSheet();
+  form = null;
+  const steps = routineSteps(id);
+  const all = state.taps.filter(t => t.routine === id).length;
+  const least = steps.length ? Math.min(...steps.map(t => t.reps.length)) : 0;
+  sheetClosed = () => render();
+  openSheet(bar('Routine') +
+    `<input class="textin" id="r-name" data-id="${r.id}" maxlength="60" value="${esc(r.name)}" aria-label="Routine name" style="font-size:22px;font-weight:700">
+     <p class="body" style="margin-top:12px">${plural(steps.length, 'active step')}${all > steps.length ? `, ${all - steps.length} paused or archived` : ''}.</p>
+     ${steps.length ? `<div class="count"><strong>${least}</strong><span>full run-throughs of ${GOAL}</span>${pips(least)}</div>
+       <p class="body">Walk the whole thing in order, for real if you can. This logs one rep on every step.</p>
+       <div style="margin-top:18px"><button class="btn primary huge" data-a="run" data-id="${r.id}">I ran the whole routine</button></div>` : ''}
+     <div style="margin-top:10px"><button class="btn" data-a="step" data-id="${r.id}">Add a step</button></div>
+     <p class="body" style="margin-top:16px;font-size:14px">Add one link at a time. When the last step holds for a week, the routine can take another.</p>
+     <div class="acts"><button class="link danger" data-a="rdelete" data-id="${r.id}">Delete routine</button></div>`);
+}
+
+// The end of a routine's main line: where "Add step" attaches by default.
+function tailOf(rid) {
+  const pool = state.taps.filter(t => t.routine === rid && t.status !== 'archived').sort((a, b) => a.created - b.created);
+  let t = pool.find(x => !pool.includes(parentOf(x)));
+  for (let i = 0; t && i < 200; i++) {
+    const next = pool.filter(k => k.after === t.id && !k.when);
+    if (next.length !== 1) break;
+    t = next[0];
+  }
+  return t || null;
+}
+
 /* ---------- help ---------- */
 
 function howSheet() {
@@ -381,10 +717,19 @@ function howSheet() {
       <li><b>A tiny action.</b> The first physical step, not the whole job.</li>
       <li><b>No "because".</b> Reasons in the sentence make it weaker. Keep them in the separate note.</li>
       <li><b>Rehearse 3 to 5 times.</b> With the real trigger if you can. Picture it only when you can't.</li>
+      <li><b>Mark the win.</b> A small "yes" straight after each rep. The good feeling is what wires it in.</li>
       <li><b>Review weekly.</b> Did the trigger not fire, or did you notice and not act? Each has a different fix.</li>
-      <li><b>Keep few.</b> About three active at a time. Pause the rest.</li>
+      <li><b>Keep few new ones.</b> About three still bedding in at a time. Pause the rest.</li>
     </ol>
-    <p class="body" style="margin-top:16px;font-size:14px">Heavy planning and pre-mortems are for high-stakes goals. Most plans just need a good trigger and a few reps.</p>`);
+    <h2>Routines</h2>
+    <ol>
+      <li><b>Chain them.</b> The end of one action is the best trigger there is for the next: "when I splash my face, I will open the curtains". That's a routine.</li>
+      <li><b>One link at a time.</b> Start with the first step. Add the next when that one holds.</li>
+      <li><b>Branch where the day differs.</b> Two steps can follow the same one, each with its own trigger: a gym day, a work-from-home day.</li>
+      <li><b>Plan for the obstacle.</b> Ask what's most likely to stop a step, then give it a fallback: "when I've slept through my alarm, I will do only the first step".</li>
+      <li><b>Match the rhythm.</b> A daily action needs a trigger that happens daily.</li>
+    </ol>
+    <p class="body" style="margin-top:16px;font-size:14px">Drawn from implementation intentions (Gollwitzer), mental contrasting (Oettingen), Tiny Habits (Fogg), habit stacking (Clear) and CFAR's trigger-action planning.</p>`);
 }
 
 function shortcutsSheet() {
@@ -403,11 +748,30 @@ function shortcutsSheet() {
       <li>Tap <b>New Blank Automation</b>, add the action <b>Show Notification</b>, and type the action half of your plan, e.g. "Fill the water bottle".</li>
       <li>Tap <b>Done</b>.</li>
     </ol>
-    <p class="body" style="margin-top:16px;font-size:14px">Everything here is free except NFC tags, which cost very little. Treat the notification as training wheels: once the real cue fires on its own, turn the automation off.</p>`);
+    <p class="body" style="margin-top:16px;font-size:14px">Everything here is free except NFC tags, which cost very little. Treat the notification as training wheels: once the real cue fires on its own, turn the automation off. For a routine, only the first step needs one.</p>`);
 }
 
-function ideasSheet() {
-  openSheet(bar('Starter ideas') + `<p class="body" style="margin-top:8px">Tap one to make it yours. You can change the wording before saving.</p><div class="list" style="margin-top:14px">${ideaRows()}</div>`);
+let ideaCtx = null; // routine to drop a chosen idea into
+
+function ideasSheet(c) {
+  form = null;
+  if (c === undefined) {
+    return openSheet(bar('Starter ideas') + `<p class="body" style="margin-top:8px">Pick one and make it yours. You can change the wording before saving.</p>` + ideaIndex());
+  }
+  const cat = IDEAS[c];
+  openSheet(bar(esc(cat[0]), `<button class="link" data-a="ideas">Back</button>`) +
+    `<div class="list" style="margin-top:6px">${cat[1].map((d, i) => ideaRow(d, c, i)).join('')}</div>`);
+}
+
+function starterRoutineSheet(i) {
+  const [name, steps] = STARTER_ROUTINES[i];
+  const preview = steps.map((s, k) => k === 0
+    ? `<div class="row">${sentence({ when: s[0], will: s[1] })}</div>`
+    : `<div class="row then"><p class="tap-will"><span class="kw">Then I will</span> ${esc(s[1])}.</p></div>`).join('');
+  openSheet(bar(esc(name), `<button class="link" data-a="ideas">Back</button>`) +
+    `<div class="list" style="margin-top:6px">${preview}</div>
+     <p class="body" style="margin-top:16px;font-size:14px">Adds all ${steps.length} steps as a routine you can edit. Rehearse the first step first, then the rest in order.</p>
+     <div style="margin-top:14px"><button class="btn primary" data-a="sroutine-add" data-i="${i}">Add this routine</button></div>`);
 }
 
 /* ---------- backup ---------- */
@@ -432,6 +796,10 @@ function importData(file) {
       const data = JSON.parse(r.result);
       const incoming = (Array.isArray(data) ? data : data.taps).map(cleanTap).filter(Boolean);
       if (!incoming.length) throw 0;
+      (Array.isArray(data.routines) ? data.routines : []).map(cleanRoutine).filter(Boolean).forEach(x => {
+        const i = state.routines.findIndex(y => y.id === x.id);
+        if (i >= 0) state.routines[i] = x; else state.routines.push(x);
+      });
       let added = 0, updated = 0;
       incoming.forEach(t => {
         const i = state.taps.findIndex(x => x.id === t.id);
@@ -470,6 +838,13 @@ function rvNext() {
 
 /* ---------- actions ---------- */
 
+function arm(el, label, fn) {
+  if (el.dataset.armed) return fn();
+  const was = el.textContent;
+  el.dataset.armed = '1'; el.textContent = label;
+  setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = was; } }, 3000);
+}
+
 const actions = {
   tab(el) {
     view = el.dataset.tab;
@@ -477,11 +852,37 @@ const actions = {
     render(); $('#main').scrollTop = 0;
   },
   close() { closeSheet(); },
-  new() { formSheet(); },
-  idea(el) { const d = IDEAS[+el.dataset.i]; formSheet({ when: d[0], will: d[1], focus: 'will' }); },
+  new() { ideaCtx = null; formSheet(); },
   open(el) { tapSheet(el.dataset.id); },
   edit(el) { formSheet({ id: el.dataset.id }); },
   save() { saveForm(); },
+
+  // Structure
+  step(el) {
+    const tail = tailOf(el.dataset.id);
+    sheetClosed = null;
+    formSheet({ routine: el.dataset.id, after: tail ? tail.id : '', focus: tail ? 'will' : 'when' });
+  },
+  next(el) { const t = byId(el.dataset.id); formSheet({ routine: t.routine || '', after: t.id, focus: 'will' }); },
+  fallback(el) { const t = byId(el.dataset.id); formSheet({ routine: t.routine || '', after: t.id, fallback: true }); },
+  unlink() { form.linked = false; drawWhen(); updateForm(); $('#f-when').focus({ preventScroll: true }); },
+  relink() { form.linked = true; drawWhen(); updateForm(); },
+  routine(el) { routineSheet(el.dataset.id); },
+  run(el) {
+    const now = Date.now();
+    routineSteps(el.dataset.id).forEach(t => t.reps.push({ at: now, kind: 'real' }));
+    save(); render();
+    if (navigator.vibrate) navigator.vibrate(10);
+    routineSheet(el.dataset.id);
+  },
+  rdelete(el) {
+    arm(el, 'Tap again. The plans are kept.', () => {
+      state.routines = state.routines.filter(r => r.id !== el.dataset.id);
+      state.taps.forEach(t => { if (t.routine === el.dataset.id) t.routine = null; });
+      sheetClosed = null;
+      save(); render(); closeSheet();
+    });
+  },
 
   rep(el) {
     const t = byId(el.dataset.id); if (!t) return;
@@ -496,23 +897,47 @@ const actions = {
     const t = byId(el.dataset.id); if (!t) return;
     t.status = el.dataset.s;
     save(); render(); closeSheet();
-    if (t.status === 'active' && active().length > MAX_ACTIVE) toast(`That makes ${active().length} active.`);
+    if (t.status === 'active' && learning().length > MAX_NEW) toast(`That makes ${learning().length} still bedding in.`);
   },
   delete(el) {
-    if (el.dataset.armed) {
-      state.taps = state.taps.filter(t => t.id !== el.dataset.id);
-      save(); render(); closeSheet(); return;
-    }
-    el.dataset.armed = '1'; el.textContent = 'Tap again to delete';
-    setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = 'Delete'; } }, 3000);
+    arm(el, 'Tap again to delete', () => {
+      const t = byId(el.dataset.id);
+      // Steps that followed this one keep their trigger as plain text and move up a level.
+      kidsOf(t).forEach(k => { if (!k.when) k.when = 'I ' + t.will; k.after = t.after; });
+      state.taps = state.taps.filter(x => x !== t);
+      save(); render(); closeSheet();
+    });
   },
 
-  how: howSheet, shortcuts: shortcutsSheet, ideas: ideasSheet,
+  // Ideas
+  how: howSheet, shortcuts: shortcutsSheet,
+  ideas() { if (form) ideaCtx = form.routine && form.routine !== '__new' ? form.routine : null; ideasSheet(); },
+  cat(el) { ideasSheet(+el.dataset.c); },
+  idea(el) {
+    const d = IDEAS[+el.dataset.c][1][+el.dataset.i];
+    formSheet({ when: d[0], will: d[1], routine: ideaCtx || '', focus: 'will' });
+    ideaCtx = null;
+  },
+  sroutine(el) { starterRoutineSheet(+el.dataset.i); },
+  'sroutine-add'(el) {
+    const [name, steps] = STARTER_ROUTINES[+el.dataset.i];
+    const r = { id: uid(), name, created: Date.now() };
+    state.routines.push(r);
+    let prev = null;
+    steps.forEach((s, k) => {
+      const t = { id: uid(), when: s[0], will: s[1], why: '', status: 'active', created: Date.now() + k, routine: r.id, after: prev, reps: [], reviews: [] };
+      state.taps.push(t); prev = t.id;
+    });
+    view = 'plans';
+    save(); render(); closeSheet();
+    toast(`${name} added. Rehearse the first step.`);
+  },
+
   export() { exportData(); },
   import() { $('#file').click(); },
 
   'rv-start'() {
-    session = { queue: active().map(t => t.id), i: 0, picked: null, results: [] };
+    session = { queue: reviewOrder().map(t => t.id), i: 0, picked: null, results: [] };
     render(); $('#main').scrollTop = 0;
   },
   'rv-pick'(el) {
@@ -527,11 +952,13 @@ const actions = {
   'rv-reset'() { byId(session.queue[session.i]).reps = []; save(); rvNext(); },
   'rv-edit'(el) {
     const t = byId(session.queue[session.i]);
-    const before = t.when + '\n' + t.will;
+    const snap = () => whenOf(t) + '\n' + t.will;
+    const before = snap();
     formSheet({ id: t.id, focus: el.dataset.f });
+    if (el.dataset.f === 'when' && form.linked) { form.linked = false; drawWhen(); updateForm(); $('#f-when').focus({ preventScroll: true }); }
     sheetClosed = () => {
       // Cancelled without changing anything: stay on this step. Changed: fresh reps, move on.
-      if (t.when + '\n' + t.will === before) { render(); return; }
+      if (snap() === before) { render(); return; }
       t.reps = []; save(); rvNext();
     };
   },
@@ -547,14 +974,38 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('input', e => {
-  if (e.target.id === 'f-when' || e.target.id === 'f-will') { grow(e.target); updateForm(); }
+  const id = e.target.id;
+  if (id === 'f-when') { form.whenText = e.target.value; grow(e.target); updateForm(); }
+  else if (id === 'f-will') { grow(e.target); updateForm(); }
+  else if (id === 'r-name') {
+    const r = routineById(e.target.dataset.id);
+    if (r) { r.name = e.target.value.trim() || 'Routine'; save(); }
+  }
+});
+
+document.addEventListener('change', e => {
+  if (!form) return;
+  if (e.target.id === 'f-routine') {
+    form.routine = e.target.value;
+    const p = form.after ? byId(form.after) : null;
+    // Picking a routine while following a loose plan brings that plan along; otherwise the link is dropped.
+    if (p && p.routine && (p.routine || '') !== form.routine) { form.after = ''; form.linked = false; }
+    drawPickers(); drawWhen(); updateForm();
+    if (form.routine === '__new') $('#f-rname').focus({ preventScroll: true });
+  } else if (e.target.id === 'f-after') {
+    form.after = e.target.value;
+    form.linked = !!form.after;
+    drawWhen(); updateForm();
+  }
 });
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') return closeSheet();
   if (e.key !== 'Enter' || e.isComposing) return;
-  if (e.target.id === 'f-when') { e.preventDefault(); $("#f-will").focus({ preventScroll: true }); }
-  else if (e.target.id === 'f-will') { e.preventDefault(); if (!$('#f-save').disabled) saveForm(); }
+  const id = e.target.id;
+  if (id === 'f-when' || id === 'f-rname') { e.preventDefault(); ($('#f-when') && id !== 'f-when' ? $('#f-when') : $('#f-will')).focus({ preventScroll: true }); }
+  else if (id === 'f-will') { e.preventDefault(); if (!$('#f-save').disabled) saveForm(); }
+  else if (id === 'r-name') { e.preventDefault(); e.target.blur(); }
 });
 
 $('#file').addEventListener('change', e => {
