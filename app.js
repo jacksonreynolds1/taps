@@ -122,6 +122,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const byCreated = (a, b) => a.created - b.created;
 
 /* ---------- storage ---------- */
 
@@ -138,7 +139,15 @@ function cleanTap(t) {
     created: Number(t.created) || Date.now(),
     routine: typeof t.routine === 'string' ? t.routine : null,
     after: typeof t.after === 'string' ? t.after : null,
-    reps: Array.isArray(t.reps) ? t.reps.filter(r => r && r.at).map(r => ({ at: Number(r.at), kind: r.kind === 'imagined' ? 'imagined' : 'real' })) : [],
+    // A fallback is a branch marked as "if this goes wrong". It can rejoin the routine at a later step.
+    fallback: t.fallback === true,
+    rejoin: typeof t.rejoin === 'string' ? t.rejoin : null,
+    // run: logged by "I ran the whole routine", so a whole run can be undone together.
+    reps: Array.isArray(t.reps) ? t.reps.filter(r => r && r.at).map(r => {
+      const o = { at: Number(r.at), kind: r.kind === 'imagined' ? 'imagined' : 'real' };
+      if (r.run === true) o.run = true;
+      return o;
+    }) : [],
     reviews: Array.isArray(t.reviews) ? t.reviews.filter(r => r && r.at).map(r => ({ at: Number(r.at), result: String(r.result) })) : [],
   };
 }
@@ -204,6 +213,14 @@ function normalize() {
       t.after = null;
     }
   });
+  // A fallback hangs off a step and has its own trigger. It can only rejoin further down from that step.
+  state.taps.forEach(t => {
+    if (t.fallback && !(t.after && t.when)) t.fallback = false;
+    if (!t.fallback) { t.rejoin = null; return; }
+    if (!t.rejoin) return;
+    const j = byId(t.rejoin);
+    if (!j || j === t || j.routine !== t.routine || !descendants(byId(t.after)).has(j.id) || descendants(t).has(j.id)) t.rejoin = null;
+  });
 }
 
 function save() {
@@ -261,36 +278,99 @@ const sentence = t =>
 
 const pips = n => `<span class="pips" aria-hidden="true">${Array.from({ length: GOAL }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 
-function repMeta(t) {
-  const n = t.reps.length;
-  if (n === 0) return `<div class="meta todo">Not rehearsed yet</div>`;
-  if (n >= GOAL) return `<div class="meta">${pips(n)} Rehearsed</div>`;
-  return `<div class="meta">${pips(n)} ${n} of ${GOAL} reps</div>`;
-}
+// A plain row, for the paused and archive lists.
+const tapRow = t => `<button class="row" data-a="open" data-id="${t.id}">${sentence(t)}</button>`;
 
-// In a chain, a linked step reads "Then I will ..." because the line above is its trigger.
-function tapRow(t, chained, inTree) {
-  const body = chained
-    ? `<p class="tap-will"><span class="kw">Then I will</span> ${esc(t.will)}.</p>`
-    : sentence(t);
-  const off = t.status === 'paused' && inTree;
-  return `<button class="row${chained ? ' then' : ''}${off ? ' off' : ''}" data-a="open" data-id="${t.id}">${body}${t.status === 'active' ? repMeta(t) : off ? '<div class="meta">Paused</div>' : ''}</button>`;
-}
+/* ---------- strip map ---------- */
 
-// Draw a group of plans as a tree. One linked follower continues the line; anything else branches.
-function tree(pool) {
-  const inPool = t => t && pool.includes(t);
-  const node = (t, chained) => {
-    let h = tapRow(t, chained, true);
-    const kids = pool.filter(k => k.after === t.id).sort((a, b) => a.created - b.created);
-    const own = kids.filter(k => k.when), linked = kids.filter(k => !k.when);
-    own.forEach(k => { h += `<div class="branch">${node(k, false)}</div>`; });
-    if (linked.length === 1) h += node(linked[0], true);
-    else linked.forEach(k => { h += `<div class="branch">${node(k, true)}</div>`; });
-    return h;
+const COL0 = 16;   // x of the main line
+const STOP = 46;   // y of a stop inside its row's drawing
+const RAD = 11;
+
+// The step that carries the line on: the oldest follower that uses the step before as its trigger.
+const contOf = (t, pool) => pool.filter(k => k.after === t.id && !k.when).sort(byCreated)[0];
+
+// Lay a group of plans out as rows. Each row knows which lines pass it and how its own stop is joined.
+function stripRows(pool) {
+  const rows = [];
+  const walk = (t, col, pass, kind, dot) => {
+    const kids = pool.filter(k => k.after === t.id).sort(byCreated);
+    const cont = contOf(t, pool);
+    const own = kids.filter(k => k.when);
+    const joins = k => !!cont && k.rejoin === cont.id;
+    // Branches first, then fallbacks. A fallback that rejoins at the very next step goes last, so its line can.
+    const spurs = [
+      ...own.filter(k => !k.fallback),
+      ...kids.filter(k => !k.when && k !== cont),
+      ...own.filter(k => k.fallback && !joins(k)),
+      ...own.filter(k => k.fallback && joins(k)),
+    ];
+    rows.push({ t, col, pass, kind, dot, down: spurs.length > 0 || !!cont, cont: cont ? cont.id : null });
+    spurs.forEach((k, i) => {
+      const more = i < spurs.length - 1 || !!cont;
+      walk(k, col + 1, [...pass, more ? (dot ? 2 : 1) : 0], k.fallback ? 'fallback' : k.when ? 'branch' : 'also', !!k.fallback);
+    });
+    if (cont) walk(cont, col, pass, 'then', dot);
   };
-  return pool.filter(t => !inPool(parentOf(t))).map(t => node(t, false)).join('');
+  pool.filter(t => !pool.includes(parentOf(t))).sort(byCreated).forEach(t => walk(t, 0, [], 'root', false));
+
+  // Draw a fallback's way back only when it lands on the row right below it. Otherwise say it in words.
+  const at = id => rows.findIndex(r => r.t.id === id);
+  rows.forEach(r => {
+    if (r.kind !== 'fallback' || !r.t.rejoin) return;
+    const j = at(r.t.rejoin);
+    if (j < 0) return;
+    let end = r;
+    while (end.cont) end = rows[at(end.cont)];
+    const to = rows[j];
+    if (rows[j - 1] === end && !end.down && end.col === to.col + 1 && !to.join) { end.ret = true; to.join = true; }
+    else r.note = to.t.will;
+  });
+  return rows;
 }
+
+function stopMark(x, n, off) {
+  const full = n >= GOAL;
+  let s = `<circle class="st${full ? ' full' : ''}" cx="${x}" cy="${STOP}" r="${RAD}"/>`;
+  if (n > 0 && !full) {
+    const q = (RAD - 4) / 2;
+    s += `<circle class="pie" cx="${x}" cy="${STOP}" r="${q}" stroke-width="${q * 2}" stroke-dasharray="${(n / GOAL * 2 * Math.PI * q).toFixed(2)} 99" transform="rotate(-90 ${x} ${STOP})"/>`;
+  }
+  return off ? `<g class="off">${s}</g>` : s;
+}
+
+// One routine (or the loose plans) as a line running down the left, with a stop for each step.
+function strip(pool, cls, extra = '') {
+  const rows = stripRows(pool);
+  const deep = Math.max(0, ...rows.map(r => r.col));
+  const gap = deep <= 3 ? 40 : deep <= 5 ? 28 : 20;
+  const x = c => COL0 + c * gap;
+  const w = x(deep) + RAD + 3;
+  const ln = (c, y1, y2, dot) => `<line class="${dot ? 'dt' : 'ln'}" x1="${x(c)}" y1="${y1}" x2="${x(c)}" y2="${y2}"/>`;
+  const html = rows.map(r => {
+    const { t, col } = r;
+    let g = '';
+    r.pass.forEach((p, c) => { if (p) g += ln(c, 0, '100%', p === 2); });
+    if (r.kind === 'then') g += ln(col, 0, STOP, r.dot);
+    else if (col > 0) g += `<path class="${r.dot ? 'dt' : 'ln'}" d="M${x(col - 1)} 0L${x(col)} ${gap}V${STOP}"/>`;
+    if (r.join) g += `<path class="dt" d="M${x(col + 1)} 0L${x(col)} ${gap}"/>`;
+    if (r.down || r.ret) g += ln(col, STOP, '100%', r.dot);
+    const off = t.status === 'paused';
+    const n = t.reps.length;
+    g += stopMark(x(col), n, off);
+    const kick = r.kind === 'then' || r.kind === 'also' ? 'then'
+      : r.kind === 'fallback' ? 'If ' + t.when : 'When ' + whenOf(t);
+    const label = `${kick}, ${t.will}. ${off ? 'Paused' : n >= GOAL ? 'Rehearsed' : `${n} of ${GOAL} reps`}.`;
+    return `<button class="stop${col ? ' spur' : ''}${off ? ' off' : ''}" data-a="open" data-id="${t.id}" style="padding-left:${x(col) + 28}px" aria-label="${esc(label)}">` +
+      `<svg class="rail" width="${w}" aria-hidden="true">${g}</svg>` +
+      `<span class="kick">${esc(kick)}${off ? ' · paused' : ''}</span><span class="act">${esc(t.will)}</span>` +
+      (r.note ? `<span class="rej">Rejoins at “${esc(r.note)}”</span>` : '') + `</button>`;
+  }).join('');
+  return `<div class="strip ${cls}">${html}${extra}</div>`;
+}
+
+const addRow = (rid, empty) => (empty ? `<p class="none">No steps yet.</p>` : '') +
+  `<button class="stop add" data-a="step" data-id="${rid}"><svg class="rail" width="30" aria-hidden="true"><circle cx="${COL0}" cy="24" r="8"/><path d="M${COL0} 20v8M${COL0 - 4} 24h8"/></svg><span class="act">Add step</span></button>`;
 
 function flat(pool) {
   const out = [];
@@ -299,9 +379,18 @@ function flat(pool) {
   return out;
 }
 
-const routineSteps = id => active().filter(t => t.routine === id).sort((a, b) => a.created - b.created);
+const routineSteps = id => active().filter(t => t.routine === id).sort(byCreated);
 // What a routine shows: paused steps stay in place, dimmed, so the shape of the routine is always visible.
-const routineShown = id => state.taps.filter(t => t.routine === id && t.status !== 'archived').sort((a, b) => a.created - b.created);
+const routineShown = id => state.taps.filter(t => t.routine === id && t.status !== 'archived').sort(byCreated);
+
+// The main line of a routine: every stop drawn on the line itself, not on a branch or fallback.
+function mainLine(rid) {
+  const pool = routineShown(rid), out = [];
+  pool.filter(t => !pool.includes(parentOf(t))).forEach(t => {
+    for (let i = 0; t && i < 500; i++) { out.push(t); t = contOf(t, pool); }
+  });
+  return out;
+}
 
 function reviewOrder() {
   const out = [];
@@ -359,23 +448,21 @@ function plansView() {
 
   if (reviewDue()) h += `<p class="note go">Weekly review is due. <button data-a="tab" data-tab="review">Do it now</button></p>`;
   const l = learning().length;
-  if (l > MAX_NEW) h += `<p class="note">${l} plans are still bedding in. About three new ones at a time is what sticks. Let these run to the next review before adding more, or pause a few.</p>`;
+  if (l > MAX_NEW) h += `<p class="note">${l} plans aren't working yet. About three new ones at a time is what sticks. Let these run to the next review before adding more, or pause a few.</p>`;
 
-  state.routines.forEach(r => {
+  state.routines.forEach((r, i) => {
     const steps = routineShown(r.id);
-    h += `<div class="rhead"><button class="rname" data-a="routine" data-id="${r.id}"><span>${esc(r.name)}</span></button>
-        <button class="link" data-a="step" data-id="${r.id}">Add step</button></div>
-      <div class="list">${steps.length ? tree(steps) : `<p class="empty">No steps yet.</p>`}</div>`;
+    h += `<div class="rhead"><button class="rname" data-a="routine" data-id="${r.id}"><span>${esc(r.name)}</span></button></div>` +
+      strip(steps, 'c' + (i % 5 + 1), addRow(r.id, !steps.length));
   });
 
   const loose = a.filter(t => !t.routine);
-  if (loose.length) h += `<h2 class="loose">${state.routines.length ? 'On their own' : 'Active'}</h2><div class="list">${tree(loose)}</div>`;
+  if (loose.length) h += `<h2 class="lhead">${state.routines.length ? 'On their own' : 'Active'}</h2>${strip(loose, 'c0')}`;
   else if (!state.routines.length) h += `<p class="body" style="margin-top:26px">Nothing active. Make a paused plan active, or add a new one.</p>`;
 
-  const flatRow = t => tapRow(t, false);
   const loosePaused = paused.filter(t => !t.routine);
-  if (loosePaused.length) h += `<details${a.length ? '' : ' open'}><summary>Paused · ${loosePaused.length}</summary><div class="list">${loosePaused.map(flatRow).join('')}</div></details>`;
-  if (archived.length) h += `<details><summary>Archive · ${archived.length}</summary><div class="list">${archived.map(flatRow).join('')}</div></details>`;
+  if (loosePaused.length) h += `<details${a.length ? '' : ' open'}><summary>Paused · ${loosePaused.length}</summary><div class="list">${loosePaused.map(tapRow).join('')}</div></details>`;
+  if (archived.length) h += `<details><summary>Archive · ${archived.length}</summary><div class="list">${archived.map(tapRow).join('')}</div></details>`;
   return h;
 }
 
@@ -489,7 +576,7 @@ const bar = (title, left = '', right = `<button class="link" data-a="close">Done
 
 /* ---------- add / edit ---------- */
 
-let form = null; // { id, routine, after, linked, whenText, fallback }
+let form = null; // { id, routine, after, linked, whenText, fallback, rejoin }
 
 function formSheet(opts = {}) {
   const t = opts.id ? byId(opts.id) : null;
@@ -498,7 +585,8 @@ function formSheet(opts = {}) {
     routine: t ? t.routine || '' : opts.routine || '',
     after: t ? t.after || '' : opts.after || '',
     whenText: t ? t.when : opts.when || '',
-    fallback: !!opts.fallback,
+    fallback: t ? !!t.fallback : !!opts.fallback,
+    rejoin: t ? t.rejoin || '' : '',
   };
   form.linked = t ? !!(t.after && !t.when) : !!(form.after && !opts.fallback && !opts.when);
   const will = t ? t.will : opts.will || '';
@@ -511,11 +599,13 @@ function formSheet(opts = {}) {
     `<label class="pick"><span>Routine</span><select id="f-routine"></select></label>
      <input class="textin" id="f-rname" maxlength="60" placeholder="Routine name, e.g. Wake-up" hidden>
      <label class="pick" id="f-after-wrap"><span>Follows</span><select id="f-after"></select></label>
+     <label class="pick" id="f-fb-wrap"><span>This is a fallback</span><input type="checkbox" class="switch" id="f-fb"></label>
+     <label class="pick" id="f-rejoin-wrap"><span>Rejoins at</span><select id="f-rejoin"></select></label>
      <div class="field" id="f-when-wrap"></div>
      <div class="field"><label for="f-will">I will</label>
        <textarea id="f-will" rows="1" maxlength="300" enterkeyhint="done" autocapitalize="none" placeholder="${form.fallback ? 'do only the first step' : 'fill my water bottle'}">${esc(will)}</textarea>
        <p class="hint" id="h-will" hidden></p></div>
-     ${crowded ? `<label class="check"><input type="checkbox" id="f-paused"${form.routine || form.after ? '' : ' checked'}> Start paused. ${learning().length} plans are still bedding in.</label>` : ''}
+     ${crowded ? `<label class="check"><input type="checkbox" id="f-paused"${form.routine || form.after ? '' : ' checked'}> Start paused. ${plural(learning().length, 'plan')} ${learning().length === 1 ? "isn't" : "aren't"} working yet.</label>` : ''}
      <div style="margin-top:18px"><button class="btn primary" data-a="save" id="f-save">${t ? 'Save' : 'Save plan'}</button></div>
      <details class="why"${why ? ' open' : ''}><summary>Why it matters (optional)</summary>
        <textarea id="f-why" rows="2" maxlength="1000" placeholder="For you to look back on. Kept out of the plan itself.">${esc(why)}</textarea></details>
@@ -552,6 +642,21 @@ function drawPickers() {
   if (!cands.some(t => t.id === form.after)) { form.after = ''; form.linked = false; }
   as.value = form.after;
   $('#f-after-wrap').hidden = !cands.length;
+
+  // Only a step that follows another can be a fallback, and it can only rejoin further down from there.
+  const parent = form.after ? byId(form.after) : null;
+  if (!parent) form.fallback = false;
+  if (!form.fallback) form.rejoin = '';
+  $('#f-fb-wrap').hidden = !parent;
+  $('#f-fb').checked = form.fallback;
+  const joins = parent && form.fallback
+    ? [...descendants(parent)].map(byId).filter(t => t !== self && !banned.has(t.id) && (t.status !== 'archived' || t.id === form.rejoin)).sort(byCreated)
+    : [];
+  if (!joins.some(t => t.id === form.rejoin)) form.rejoin = '';
+  const js = $('#f-rejoin');
+  js.innerHTML = `<option value="">Nowhere</option>` + joins.map(t => `<option value="${t.id}">${esc(cut(t.will))}</option>`).join('');
+  js.value = form.rejoin;
+  $('#f-rejoin-wrap').hidden = !joins.length;
 }
 
 function drawWhen() {
@@ -613,17 +718,23 @@ function saveForm() {
 
   let t = form.id ? byId(form.id) : null;
   const isNew = !t;
+  const fallback = !!(form.fallback && after && !linked);
+  const rejoin = fallback && form.rejoin ? form.rejoin : null;
+  let relearn = 0;
   if (t) {
-    const before = whenOf(t);
-    Object.assign(t, { when, will, why, after });
+    const before = whenOf(t), willBefore = t.will;
+    Object.assign(t, { when, will, why, after, fallback, rejoin });
     if (t.routine !== rid) { t.routine = rid; descendants(t).forEach(id => { byId(id).routine = rid; }); }
     if (whenOf(t) !== before) t.reps = [];   // a new trigger has to be practised again
+    // This action is the trigger for the steps chained to it, so they need practising again too.
+    if (will !== willBefore) kidsOf(t).filter(k => !k.when && k.reps.length).forEach(k => { k.reps = []; relearn++; });
   } else {
     const paused = $('#f-paused') && $('#f-paused').checked;
-    t = { id: uid(), when, will, why, status: paused ? 'paused' : 'active', created: Date.now(), routine: rid, after, reps: [], reviews: [] };
+    t = { id: uid(), when, will, why, status: paused ? 'paused' : 'active', created: Date.now(), routine: rid, after, fallback, rejoin, reps: [], reviews: [] };
     if (rid || after) state.taps.push(t); else state.taps.unshift(t);
   }
   save(); render();
+  if (relearn) toast(relearn === 1 ? 'The next step has a new trigger, so its reps start again.' : `${relearn} steps have a new trigger, so their reps start again.`);
   if (sheetClosed) { closeSheet(); return; }   // inside a review: carry on with the review
   if (isNew && t.status === 'active') tapSheet(t.id, true);
   else closeSheet();
@@ -640,6 +751,9 @@ function tapSheet(id, fresh) {
   const r = t.routine && routineById(t.routine);
   const p = parentOf(t);
   let h = bar(fresh ? 'Saved. Now rehearse it.' : r ? esc(r.name) : 'Plan') + `<div class="big" style="margin-top:6px">${sentence(t)}</div>`;
+
+  const back = t.fallback && t.rejoin ? byId(t.rejoin) : null;
+  if (t.fallback && p) h += `<p class="body" style="margin-top:12px;font-size:14px">A fallback for “${esc(p.will)}”.${back ? ` Rejoins at “${esc(back.will)}”.` : ''}</p>`;
 
   if (t.status === 'active') {
     let coach;
@@ -667,7 +781,7 @@ function tapSheet(id, fresh) {
       <button class="link" data-a="edit" data-id="${t.id}">Edit</button>
       ${t.status === 'active' ? `<button class="link" data-a="status" data-id="${t.id}" data-s="paused">Pause</button>` : `<button class="link" data-a="status" data-id="${t.id}" data-s="active">Make active</button>`}
       ${t.status !== 'archived' ? `<button class="link" data-a="status" data-id="${t.id}" data-s="archived">Archive</button>` : ''}
-      ${n ? `<button class="link" data-a="reset" data-id="${t.id}">Reset reps</button>` : ''}
+      ${n ? `<button class="link" data-a="unrep" data-id="${t.id}">Undo last rep</button><button class="link" data-a="reset" data-id="${t.id}">Reset reps</button>` : ''}
       <button class="link danger" data-a="delete" data-id="${t.id}">Delete</button>
     </div>`;
   openSheet(h);
@@ -681,29 +795,26 @@ function routineSheet(id) {
   form = null;
   const steps = routineSteps(id);
   const all = state.taps.filter(t => t.routine === id).length;
-  const least = steps.length ? Math.min(...steps.map(t => t.reps.length)) : 0;
+  // A full run-through is the main line. Branches and fallbacks only happen on some days.
+  const line = mainLine(id).filter(t => t.status === 'active');
+  const least = line.length ? Math.min(...line.map(t => t.reps.length)) : 0;
+  const ran = state.taps.some(t => t.routine === id && t.reps.some(x => x.run));
   sheetClosed = () => render();
   openSheet(bar('Routine') +
     `<input class="textin" id="r-name" data-id="${r.id}" maxlength="60" value="${esc(r.name)}" aria-label="Routine name" style="font-size:22px;font-weight:700">
      <p class="body" style="margin-top:12px">${plural(steps.length, 'active step')}${all > steps.length ? `, ${all - steps.length} paused or archived` : ''}.</p>
-     ${steps.length ? `<div class="count"><strong>${least}</strong><span>full run-throughs of ${GOAL}</span>${pips(least)}</div>
-       <p class="body">Walk the whole thing in order, for real if you can. This logs one rep on every step.</p>
+     ${line.length ? `<div class="count"><strong>${least}</strong><span>full run-throughs of ${GOAL}</span>${pips(least)}</div>
+       <p class="body">Walk the main line in order, for real if you can. This logs one rep on each of its steps.${steps.length > line.length ? ' Branches and fallbacks are rehearsed on their own.' : ''}</p>
        <div style="margin-top:18px"><button class="btn primary huge" data-a="run" data-id="${r.id}">I ran the whole routine</button></div>` : ''}
      <div style="margin-top:10px"><button class="btn" data-a="step" data-id="${r.id}">Add a step</button></div>
      <p class="body" style="margin-top:16px;font-size:14px">Add one link at a time. When the last step holds for a week, the routine can take another.</p>
-     <div class="acts"><button class="link danger" data-a="rdelete" data-id="${r.id}">Delete routine</button></div>`);
+     <div class="acts">${ran ? `<button class="link" data-a="unrun" data-id="${r.id}">Undo last run</button>` : ''}<button class="link danger" data-a="rdelete" data-id="${r.id}">Delete routine</button></div>`);
 }
 
 // The end of a routine's main line: where "Add step" attaches by default.
 function tailOf(rid) {
-  const pool = state.taps.filter(t => t.routine === rid && t.status !== 'archived').sort((a, b) => a.created - b.created);
-  let t = pool.find(x => !pool.includes(parentOf(x)));
-  for (let i = 0; t && i < 200; i++) {
-    const next = pool.filter(k => k.after === t.id && !k.when);
-    if (next.length !== 1) break;
-    t = next[0];
-  }
-  return t || null;
+  const m = mainLine(rid);
+  return m[m.length - 1] || null;
 }
 
 /* ---------- help ---------- */
@@ -719,14 +830,15 @@ function howSheet() {
       <li><b>Rehearse 3 to 5 times.</b> With the real trigger if you can. Picture it only when you can't.</li>
       <li><b>Mark the win.</b> A small "yes" straight after each rep. The good feeling is what wires it in.</li>
       <li><b>Review weekly.</b> Did the trigger not fire, or did you notice and not act? Each has a different fix.</li>
-      <li><b>Keep few new ones.</b> About three still bedding in at a time. Pause the rest.</li>
+      <li><b>Keep few new ones.</b> About three at a time that aren't working yet. Pause the rest.</li>
     </ol>
     <h2>Routines</h2>
     <ol>
       <li><b>Chain them.</b> The end of one action is the best trigger there is for the next: "when I splash my face, I will open the curtains". That's a routine.</li>
       <li><b>One link at a time.</b> Start with the first step. Add the next when that one holds.</li>
       <li><b>Branch where the day differs.</b> Two steps can follow the same one, each with its own trigger: a gym day, a work-from-home day.</li>
-      <li><b>Plan for the obstacle.</b> Ask what's most likely to stop a step, then give it a fallback: "when I've slept through my alarm, I will do only the first step".</li>
+      <li><b>Plan for the obstacle.</b> Ask what's most likely to stop a step, then give it a fallback: "when I've slept through my alarm, I will do only the first step". A fallback shows as a dotted line, and can rejoin the routine further down.</li>
+      <li><b>Rehearsed, then working.</b> A step is rehearsed after five reps: its stop fills in. It is working once a weekly review says it worked.</li>
       <li><b>Match the rhythm.</b> A daily action needs a trigger that happens daily.</li>
     </ol>
     <p class="body" style="margin-top:16px;font-size:14px">Drawn from implementation intentions (Gollwitzer), mental contrasting (Oettingen), Tiny Habits (Fogg), habit stacking (Clear) and CFAR's trigger-action planning.</p>`);
@@ -866,14 +978,27 @@ const actions = {
   next(el) { const t = byId(el.dataset.id); formSheet({ routine: t.routine || '', after: t.id, focus: 'will' }); },
   fallback(el) { const t = byId(el.dataset.id); formSheet({ routine: t.routine || '', after: t.id, fallback: true }); },
   unlink() { form.linked = false; drawWhen(); updateForm(); $('#f-when').focus({ preventScroll: true }); },
-  relink() { form.linked = true; drawWhen(); updateForm(); },
+  relink() { form.linked = true; form.fallback = false; drawPickers(); drawWhen(); updateForm(); },
   routine(el) { routineSheet(el.dataset.id); },
   run(el) {
     const now = Date.now();
-    routineSteps(el.dataset.id).forEach(t => t.reps.push({ at: now, kind: 'real' }));
+    mainLine(el.dataset.id).filter(t => t.status === 'active').forEach(t => t.reps.push({ at: now, kind: 'real', run: true }));
     save(); render();
     if (navigator.vibrate) navigator.vibrate(10);
     routineSheet(el.dataset.id);
+  },
+  // Take back the most recent whole-routine run: the one rep it logged on each step.
+  unrun(el) {
+    const steps = state.taps.filter(t => t.routine === el.dataset.id);
+    const last = Math.max(0, ...steps.flatMap(t => t.reps.filter(x => x.run).map(x => x.at)));
+    if (!last) return;
+    steps.forEach(t => {
+      const i = t.reps.findIndex(x => x.run && x.at === last);
+      if (i >= 0) t.reps.splice(i, 1);
+    });
+    save(); render();
+    routineSheet(el.dataset.id);
+    toast('Last run undone.');
   },
   rdelete(el) {
     arm(el, 'Tap again. The plans are kept.', () => {
@@ -892,20 +1017,41 @@ const actions = {
     const y = $('#sheet').scrollTop;
     tapSheet(t.id); $('#sheet').scrollTop = y;
   },
+  unrep(el) {
+    const t = byId(el.dataset.id); if (!t || !t.reps.length) return;
+    t.reps.pop();
+    save(); render();
+    const y = $('#sheet').scrollTop;
+    tapSheet(t.id); $('#sheet').scrollTop = y;
+  },
   reset(el) { const t = byId(el.dataset.id); t.reps = []; save(); render(); tapSheet(t.id); },
   status(el) {
     const t = byId(el.dataset.id); if (!t) return;
     t.status = el.dataset.s;
     save(); render(); closeSheet();
-    if (t.status === 'active' && learning().length > MAX_NEW) toast(`That makes ${learning().length} still bedding in.`);
+    if (t.status === 'active' && learning().length > MAX_NEW) toast(`That makes ${learning().length} not working yet.`);
   },
   delete(el) {
     arm(el, 'Tap again to delete', () => {
       const t = byId(el.dataset.id);
-      // Steps that followed this one keep their trigger as plain text and move up a level.
-      kidsOf(t).forEach(k => { if (!k.when) k.when = 'I ' + t.will; k.after = t.after; });
+      const kids = kidsOf(t).sort(byCreated);
+      const heir = kids.find(k => !k.when);
+      // Taking a chained step out of the middle closes the gap: the next step now follows the one before,
+      // which is a new trigger, so its reps start again. Otherwise followers keep their trigger as plain text.
+      const closeUp = !!parentOf(t) && !t.when;
+      let relearn = 0;
+      kids.forEach(k => {
+        if (!k.when) {
+          if (!closeUp) k.when = 'I ' + t.will;
+          else if (k.reps.length) { k.reps = []; relearn++; }
+        }
+        k.after = t.after;
+      });
+      // A fallback that rejoined here rejoins at the step that took its place, if there is one.
+      state.taps.forEach(x => { if (x.rejoin === t.id) x.rejoin = heir ? heir.id : null; });
       state.taps = state.taps.filter(x => x !== t);
       save(); render(); closeSheet();
+      if (relearn) toast('The next step has a new trigger, so its reps start again.');
     });
   },
 
@@ -994,8 +1140,14 @@ document.addEventListener('change', e => {
     if (form.routine === '__new') $('#f-rname').focus({ preventScroll: true });
   } else if (e.target.id === 'f-after') {
     form.after = e.target.value;
-    form.linked = !!form.after;
-    drawWhen(); updateForm();
+    form.linked = !!form.after && !form.fallback;
+    drawPickers(); drawWhen(); updateForm();
+  } else if (e.target.id === 'f-fb') {
+    form.fallback = e.target.checked;
+    if (form.fallback) form.linked = false;
+    drawPickers(); drawWhen(); updateForm();
+  } else if (e.target.id === 'f-rejoin') {
+    form.rejoin = e.target.value;
   }
 });
 

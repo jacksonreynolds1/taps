@@ -1,5 +1,5 @@
 // Bump VERSION whenever any file changes so phones pick up the update.
-const VERSION = 'taps-v2';
+const VERSION = 'taps-v3';
 const FILES = [
   './',
   'index.html',
@@ -12,7 +12,8 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // Ask the network for every file, not the browser's own short-term cache, so a new version never installs old files.
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -30,7 +31,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     caches.open(VERSION).then(async cache => {
       const hit = await cache.match(req, { ignoreSearch: true });
-      const fresh = fetch(req).then(res => {
+      const fresh = fetch(req.url, { cache: 'no-cache' }).then(res => {
         if (res && res.ok) cache.put(req, res.clone());
         return res;
       }).catch(() => hit || cache.match('index.html'));
